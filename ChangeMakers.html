@@ -1,0 +1,1953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ChangeMakers — AI-Powered Smart Farming Assistant</title>
+
+<!-- React (UMD builds) -->
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+
+<!-- Recharts (charts) + its dependencies -->
+<script src="https://unpkg.com/prop-types@15/prop-types.min.js" crossorigin></script>
+<script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js" crossorigin></script>
+
+<!-- Babel (compiles JSX in the browser, so no build step is needed) -->
+<script src="https://unpkg.com/@babel/standalone@7/babel.min.js" crossorigin></script>
+
+<style>
+  html, body { margin: 0; padding: 0; }
+  #root { min-height: 100vh; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;color:#444;">
+    Loading ChangeMakers dashboard…
+  </div>
+</div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useMemo, useRef, useCallback, Fragment } = React;
+const {
+  LineChart, Line, BarChart, Bar, AreaChart, Area, XAxis, YAxis,
+  CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell,
+} = Recharts;
+
+/* ---- Lightweight emoji-based icon shims (stand-ins for lucide-react) ---- */
+function Icon({ glyph, size = 16, className = "", style = {} }) {
+  return (
+    <span
+      className={className}
+      style={{ fontSize: size, lineHeight: 1, display: "inline-flex", ...style }}
+    >
+      {glyph}
+    </span>
+  );
+}
+const mk = (glyph) => (props) => <Icon glyph={glyph} {...props} />;
+
+const Sprout = mk("🌱");
+const SproutIcon = mk("🌱");
+const Home = mk("🏠");
+const Wheat = mk("🌾");
+const Bot = mk("🤖");
+const Siren = mk("🚨");
+const Droplets = mk("💧");
+const FlaskConical = mk("🧪");
+const Bug = mk("🐛");
+const Waves = mk("🌊");
+const BarChart3 = mk("📊");
+const Wrench = mk("🔧");
+const Network = mk("🏗️");
+const SettingsIcon = mk("⚙️");
+const Menu = mk("☰");
+const X = mk("✕");
+const Bell = mk("🔔");
+const Search = mk("🔍");
+const Globe = mk("🌐");
+const User = mk("👤");
+const ChevronRight = mk("›");
+const ChevronDown = mk("⌄");
+const ChevronLeft = mk("‹");
+const Sun = mk("☀️");
+const BatteryMedium = mk("🔋");
+const Wifi = mk("📶");
+const WifiOff = mk("📴");
+const Camera = mk("📷");
+const Upload = mk("⬆️");
+const CheckCircle2 = mk("✅");
+const AlertTriangle = mk("⚠️");
+const Info = mk("ℹ️");
+const Clock = mk("⏱️");
+const MapPin = mk("📍");
+const Activity = mk("📈");
+const Cpu = mk("💻");
+const HardDrive = mk("💽");
+const Thermometer = mk("🌡️");
+const TrendingUp = mk("📈");
+const TrendingDown = mk("📉");
+const Play = mk("▶️");
+const Presentation = mk("🎤");
+const RefreshCw = mk("🔄");
+const Leaf = mk("🍃");
+const CloudRain = mk("🌧️");
+const ShieldCheck = mk("🛡️");
+const Zap = mk("⚡");
+const ArrowRight = mk("→");
+
+
+/* ============================================================
+   DESIGN TOKENS (see inline <style> below for CSS variables)
+   ============================================================ */
+
+/* ============================================================
+   DEMO DATA — replace with real Raspberry Pi / MQTT feeds later
+   ============================================================ */
+
+const FIELDS = [
+  { id: "A", name: "Field A", crop: "Tomato", area: "2.4 acres", health: 86, moisture: 38, temp: 29, humidity: 72, n: "Normal", p: "Low", k: "Normal", ph: 6.4, disease: "Possible Detection", pest: "Normal", irrigation: "Recommended", risk: "Medium", updated: "2 min ago" },
+  { id: "B", name: "Field B", crop: "Rice", area: "3.1 acres", health: 92, moisture: 61, temp: 27, humidity: 80, n: "Normal", p: "Normal", k: "Normal", ph: 6.1, disease: "None", pest: "Medium Risk", irrigation: "Normal", risk: "Low", updated: "3 min ago" },
+  { id: "C", name: "Field C", crop: "Groundnut", area: "1.8 acres", health: 74, moisture: 44, temp: 30, humidity: 65, n: "Low", p: "Low", k: "Normal", ph: 6.6, disease: "None", pest: "Normal", irrigation: "Normal", risk: "Medium", updated: "4 min ago" },
+  { id: "D", name: "Field D", crop: "Chilli", area: "2.0 acres", health: 61, moisture: 22, temp: 31, humidity: 58, n: "Normal", p: "Normal", k: "Low", ph: 6.2, disease: "None", pest: "Normal", irrigation: "Critical", risk: "Critical", updated: "1 min ago" },
+];
+
+const INITIAL_ALERTS = [
+  { id: "CM-1024", type: "Irrigation", title: "Low Soil Moisture", field: "Field D", crop: "Chilli", severity: "Critical", detected: "18:42", source: "Soil Moisture Sensor", confidence: null, current: "22%", threshold: "30% (configured)", description: "Soil moisture is below the configured threshold.", action: "Inspect the field and consider irrigation.", status: "Active" },
+  { id: "CM-1025", type: "Pest", title: "Possible Pest Activity", field: "Field B", crop: "Rice", severity: "Medium", detected: "18:30", source: "Camera + Edge AI", confidence: "91%", current: "Aphid-like activity", threshold: "—", description: "Edge AI flagged possible pest activity from the latest field image.", action: "Inspect affected plants.", status: "Active" },
+  { id: "CM-1026", type: "Nutrient", title: "Nutrient Attention", field: "Field C", crop: "Groundnut", severity: "Low", detected: "17:10", source: "NPK Sensor", confidence: null, current: "Phosphorus low", threshold: "Configured threshold", description: "Phosphorus is below the configured crop threshold.", action: "Review soil/fertilizer recommendation.", status: "Active" },
+  { id: "CM-1018", type: "Disease", title: "Leaf Disease Resolved", field: "Field A", crop: "Tomato", severity: "Medium", detected: "Yesterday", source: "Camera + Edge AI", confidence: "88%", current: "—", threshold: "—", description: "Earlier leaf spot detection.", action: "Monitored and treated.", status: "Resolved" },
+];
+
+const DISEASE_DETECTIONS = [
+  { date: "28 Aug", time: "18:30", field: "Field A", crop: "Tomato", disease: "Leaf Disease", confidence: "94%", severity: "Critical", status: "Active" },
+  { date: "27 Aug", time: "15:20", field: "Field C", crop: "Groundnut", disease: "Leaf Spot", confidence: "88%", severity: "Medium", status: "Monitoring" },
+  { date: "26 Aug", time: "09:10", field: "Field A", crop: "Tomato", disease: "Early Blight (possible)", confidence: "77%", severity: "Low", status: "Resolved" },
+  { date: "24 Aug", time: "12:44", field: "Field D", crop: "Chilli", disease: "None", confidence: "—", severity: "—", status: "Resolved" },
+  { date: "22 Aug", time: "08:05", field: "Field B", crop: "Rice", disease: "Possible Blast", confidence: "81%", severity: "Medium", status: "Resolved" },
+];
+
+const DISEASE_TREND = [
+  { day: "Mon", detections: 1 }, { day: "Tue", detections: 0 }, { day: "Wed", detections: 2 },
+  { day: "Thu", detections: 1 }, { day: "Fri", detections: 0 }, { day: "Sat", detections: 1 }, { day: "Sun", detections: 0 },
+];
+
+const PEST_TREND = [
+  { day: "Mon", events: 0 }, { day: "Tue", events: 1 }, { day: "Wed", events: 0 },
+  { day: "Thu", events: 0 }, { day: "Fri", events: 1 }, { day: "Sat", events: 0 }, { day: "Sun", events: 1 },
+];
+
+const NPK_TREND = [
+  { day: "Mon", N: 80, P: 55, K: 70 }, { day: "Tue", N: 79, P: 54, K: 70 }, { day: "Wed", N: 78, P: 52, K: 69 },
+  { day: "Thu", N: 78, P: 51, K: 69 }, { day: "Fri", N: 77, P: 51, K: 68 }, { day: "Sat", day2: 0, N: 78, P: 51, K: 69 }, { day: "Sun", N: 78, P: 51, K: 69 },
+];
+
+const MOISTURE_TREND_24H = [
+  { t: "00:00", moisture: 44 }, { t: "04:00", moisture: 41 }, { t: "08:00", moisture: 39 },
+  { t: "12:00", moisture: 35 }, { t: "16:00", moisture: 30 }, { t: "20:00", moisture: 24 }, { t: "23:59", moisture: 22 },
+];
+
+const CROP_HEALTH_TREND = [
+  { day: "Mon", health: 80 }, { day: "Tue", health: 81 }, { day: "Wed", health: 82 },
+  { day: "Thu", health: 84 }, { day: "Fri", health: 83 }, { day: "Sat", health: 85 }, { day: "Sun", health: 86 },
+];
+
+const IRRIGATION_HISTORY = [
+  { day: "Aug 25", liters: 250 }, { day: "Aug 26", liters: 300 }, { day: "Yesterday", liters: 280 }, { day: "Today", liters: 320 },
+];
+
+const ACTIVITY_LOG = [
+  { time: "18:42", icon: "droplet", title: "Irrigation Alert", field: "Field D", detail: "Soil moisture below threshold." },
+  { time: "18:30", icon: "brain", title: "AI Detection", field: "Field B", detail: "Possible pest activity detected." },
+  { time: "18:12", icon: "flask", title: "NPK Update", field: "Field C", detail: "Phosphorus low." },
+  { time: "17:55", icon: "camera", title: "Image Captured", field: "Field A", detail: "Crop image received." },
+  { time: "17:30", icon: "thermo", title: "Sensor Data", field: "Field A", detail: "New sensor readings received." },
+];
+
+const NOTIFICATIONS = [
+  { severity: "Critical", text: "Field D requires attention.", time: "18:42" },
+  { severity: "Medium", text: "Possible pest activity in Field B.", time: "18:30" },
+  { severity: "Low", text: "Phosphorus level low in Field C.", time: "18:12" },
+];
+
+const FIELD_TIMELINE = [
+  { time: "08:30", text: "Sensor data received" },
+  { time: "09:00", text: "Soil moisture changed" },
+  { time: "09:15", text: "AI analysis completed" },
+  { time: "09:16", text: "Alert generated" },
+  { time: "09:20", text: "Farmer action recorded" },
+];
+
+const NAV = [
+  { key: "dashboard", label: "Dashboard", icon: Home },
+  { key: "fields", label: "My Fields", icon: Wheat },
+  { key: "ai", label: "AI Detection", icon: Bot },
+  { key: "alerts", label: "Alerts", icon: Siren },
+  { key: "irrigation", label: "Irrigation", icon: Droplets },
+  { key: "nutrients", label: "Nutrients", icon: FlaskConical },
+  { key: "disease", label: "Disease Monitoring", icon: Bug },
+  { key: "pest", label: "Pest Monitoring", icon: Bug },
+  { key: "disaster", label: "Disaster Resilience", icon: Waves },
+  { key: "analytics", label: "Analytics", icon: BarChart3 },
+  { key: "system", label: "System Status", icon: Wrench },
+  { key: "architecture", label: "System Architecture", icon: Network },
+  { key: "settings", label: "Settings", icon: SettingsIcon },
+];
+
+/* ============================================================
+   SMALL SHARED UI PIECES
+   ============================================================ */
+
+function DemoTag({ children = "DEMO DATA" }) {
+  return <span className="cm-demo-tag">{children}</span>;
+}
+
+function SeverityBadge({ level }) {
+  const map = {
+    Critical: { cls: "cm-badge-critical", label: "CRITICAL" },
+    Medium: { cls: "cm-badge-medium", label: "MEDIUM" },
+    Low: { cls: "cm-badge-low", label: "LOW" },
+    Normal: { cls: "cm-badge-normal", label: "NORMAL" },
+  };
+  const m = map[level] || map.Normal;
+  return <span className={`cm-badge ${m.cls}`}>{m.label}</span>;
+}
+
+function StatusPill({ ok = true, children }) {
+  return (
+    <span className={`cm-pill ${ok ? "cm-pill-ok" : "cm-pill-warn"}`}>
+      <span className="cm-dot" />
+      {children}
+    </span>
+  );
+}
+
+function ProgressBar({ value, tone = "normal" }) {
+  return (
+    <div className="cm-progress-track">
+      <div className={`cm-progress-fill cm-tone-${tone}`} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+    </div>
+  );
+}
+
+function SectionHeading({ eyebrow, title, subtitle, right }) {
+  return (
+    <div className="cm-section-heading">
+      <div>
+        {eyebrow && <div className="cm-eyebrow">{eyebrow}</div>}
+        <h2>{title}</h2>
+        {subtitle && <p>{subtitle}</p>}
+      </div>
+      {right}
+    </div>
+  );
+}
+
+function riskTone(risk) {
+  if (risk === "Critical") return "critical";
+  if (risk === "Medium") return "medium";
+  if (risk === "Low") return "low-ok";
+  return "normal";
+}
+
+/* ============================================================
+   SIDEBAR
+   ============================================================ */
+
+function Sidebar({ page, setPage, mobileOpen, closeMobile }) {
+  return (
+    <>
+      {mobileOpen && <div className="cm-scrim" onClick={closeMobile} />}
+      <aside className={`cm-sidebar ${mobileOpen ? "cm-sidebar-open" : ""}`}>
+        <div className="cm-sidebar-top">
+          <button className="cm-sidebar-close" onClick={closeMobile} aria-label="Close menu"><X size={18} /></button>
+          <div className="cm-brand">
+            <div className="cm-brand-mark"><Sprout size={22} /></div>
+            <div>
+              <div className="cm-brand-name">CHANGE MAKERS</div>
+              <div className="cm-brand-sub">AI-Powered Smart Farming</div>
+            </div>
+          </div>
+        </div>
+
+        <nav className="cm-nav">
+          {NAV.map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              className={`cm-nav-item ${page === key ? "cm-nav-item-active" : ""}`}
+              onClick={() => { setPage(key); closeMobile(); }}
+            >
+              <Icon size={17} />
+              <span>{label}</span>
+              {page === key && <span className="cm-nav-caret" />}
+            </button>
+          ))}
+        </nav>
+
+        <div className="cm-sidebar-status">
+          <div className="cm-sidebar-status-title">SYSTEM STATUS</div>
+          <div className="cm-sidebar-status-row"><span className="cm-dot cm-dot-ok" /> ONLINE</div>
+          <div className="cm-sidebar-status-grid">
+            <div><Cpu size={13} /> Edge AI<br /><b>READY</b></div>
+            <div><WifiOff size={13} /> Offline Mode<br /><b>READY</b></div>
+          </div>
+          <div className="cm-sidebar-solar"><Sun size={13} /> Solar <b>82%</b></div>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+/* ============================================================
+   TOPBAR
+   ============================================================ */
+
+const PAGE_META = {
+  dashboard: ["Farm Overview", "Monitor your crops and detect problems early."],
+  fields: ["My Fields", "All monitored fields at a glance."],
+  fieldDetails: ["Field Details", "Sensors, AI detections and history for this field."],
+  ai: ["AI Crop Detection", "AI-assisted crop image analysis for early detection."],
+  alerts: ["Alert Center", "Every alert raised by sensors and Edge AI."],
+  alertDetails: ["Alert Details", "Review the alert and record the action taken."],
+  irrigation: ["Smart Irrigation", "Soil moisture status and irrigation history."],
+  nutrients: ["Nutrient Monitoring", "Nitrogen, phosphorus, potassium and soil pH."],
+  disease: ["Disease Monitoring", "AI-assisted disease detections across fields."],
+  pest: ["Pest Monitoring", "AI-assisted pest activity across fields."],
+  disaster: ["Disaster Resilience", "Drought and excess-moisture risk monitoring."],
+  analytics: ["Farm Analytics", "Trends across health, alerts and farmer actions."],
+  system: ["System Status", "Raspberry Pi, sensors and Edge AI health."],
+  architecture: ["System Architecture", "How data flows from field to farmer."],
+  settings: ["Settings", "Profile, language, thresholds and system information."],
+};
+
+function Topbar({ page, onMenu, onSearch, onBell, onLang, notifCount, langOpen, setLangOpen, lang, setLang }) {
+  const [title, subtitle] = PAGE_META[page] || ["ChangeMakers", ""];
+  const langs = [
+    ["en", "English"], ["ta", "தமிழ்"], ["te", "తెలుగు"], ["hi", "हिन्दी"], ["kn", "ಕನ್ನಡ"],
+  ];
+  return (
+    <header className="cm-topbar">
+      <div className="cm-topbar-left">
+        <button className="cm-icon-btn cm-only-mobile" onClick={onMenu} aria-label="Open menu"><Menu size={20} /></button>
+        <div>
+          <h1>{title}</h1>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
+      </div>
+      <div className="cm-topbar-right">
+        <div className="cm-search">
+          <Search size={15} />
+          <input placeholder="Search fields, alerts, detections…" onChange={(e) => onSearch(e.target.value)} />
+        </div>
+        <div className="cm-lang-wrap">
+          <button className="cm-icon-btn" onClick={() => setLangOpen(!langOpen)} aria-label="Language"><Globe size={18} /></button>
+          {langOpen && (
+            <div className="cm-lang-dropdown">
+              {langs.map(([code, label]) => (
+                <button key={code} className={code === lang ? "cm-lang-active" : ""} onClick={() => { setLang(code); setLangOpen(false); }}>
+                  {label} {code !== "en" && <span className="cm-lang-soon">(structure ready)</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <button className="cm-icon-btn cm-bell" onClick={onBell} aria-label="Notifications">
+          <Bell size={18} />
+          {notifCount > 0 && <span className="cm-bell-count">{notifCount}</span>}
+        </button>
+        <div className="cm-profile"><User size={16} /></div>
+      </div>
+    </header>
+  );
+}
+
+function NotificationPanel({ onClose }) {
+  return (
+    <div className="cm-notif-panel">
+      <div className="cm-notif-head">
+        <b>Notifications</b>
+        <button onClick={onClose}><X size={16} /></button>
+      </div>
+      {NOTIFICATIONS.map((n, i) => (
+        <div key={i} className="cm-notif-row">
+          <SeverityBadge level={n.severity} />
+          <div>
+            <div className="cm-notif-text">{n.text}</div>
+            <div className="cm-notif-time">{n.time}</div>
+          </div>
+        </div>
+      ))}
+      <button className="cm-btn cm-btn-ghost cm-notif-markread">MARK ALL AS READ</button>
+    </div>
+  );
+}
+
+/* ============================================================
+   LOGIN
+   ============================================================ */
+
+function Login({ onLogin }) {
+  return (
+    <div className="cm-login">
+      <div className="cm-login-card">
+        <div className="cm-login-brand">
+          <div className="cm-brand-mark cm-brand-mark-lg"><Sprout size={30} /></div>
+          <h1>CHANGE MAKERS</h1>
+          <p>AI-Powered Smart Farming Assistant</p>
+          <div className="cm-tagline">&ldquo;Sense. Analyze. Alert. Act.&rdquo;</div>
+        </div>
+
+        <form onSubmit={(e) => { e.preventDefault(); onLogin(); }} className="cm-login-form">
+          <label>Username / Mobile Number
+            <input type="text" placeholder="e.g. 9876543210" />
+          </label>
+          <label>Password
+            <input type="password" placeholder="••••••••" />
+          </label>
+          <button type="submit" className="cm-btn cm-btn-primary cm-btn-block">LOGIN</button>
+        </form>
+        <button className="cm-btn cm-btn-secondary cm-btn-block" onClick={onLogin}>ENTER DEMO MODE</button>
+
+        <div className="cm-login-footer">
+          <div>Smart India Hackathon 2026 · Problem Statement SIH26180</div>
+          <StatusPill ok>Offline Mode Available</StatusPill>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   METRIC / ALERT / FIELD CARDS
+   ============================================================ */
+
+function MetricCard({ icon: Icon, label, value, unit, sub, tone = "normal", trend, onClick }) {
+  return (
+    <button className={`cm-metric cm-tone-border-${tone}`} onClick={onClick}>
+      <div className="cm-metric-top">
+        <div className={`cm-metric-icon cm-tone-bg-${tone}`}><Icon size={18} /></div>
+        {trend && <span className={`cm-metric-trend ${trend.startsWith("↑") ? "cm-trend-up" : ""}`}>{trend}</span>}
+      </div>
+      <div className="cm-metric-label">{label}</div>
+      <div className="cm-metric-value">{value}<span className="cm-metric-unit">{unit}</span></div>
+      {sub && <div className="cm-metric-sub">{sub}</div>}
+      <ChevronRight size={14} className="cm-metric-arrow" />
+    </button>
+  );
+}
+
+function AlertCard({ alert, onView, compact }) {
+  return (
+    <div className={`cm-alert-card cm-tone-border-${riskTone(alert.severity)}`}>
+      <div className="cm-alert-head">
+        <SeverityBadge level={alert.severity} />
+        <span className="cm-alert-title">{alert.title.toUpperCase()}</span>
+        <span className="cm-alert-id">#{alert.id}</span>
+      </div>
+      <div className="cm-alert-grid">
+        <div><span>Field</span><b>{alert.field}</b></div>
+        <div><span>Crop</span><b>{alert.crop}</b></div>
+        <div><span>Detected</span><b>{alert.detected}</b></div>
+        <div><span>Source</span><b>{alert.source}</b></div>
+        {alert.confidence && <div><span>AI Confidence</span><b>{alert.confidence}</b></div>}
+        <div><span>Current</span><b>{alert.current}</b></div>
+        {!compact && <div><span>Threshold</span><b>{alert.threshold}</b></div>}
+      </div>
+      {!compact && <p className="cm-alert-desc">{alert.description}</p>}
+      <p className="cm-alert-action"><b>Suggested action:</b> {alert.action}</p>
+      <div className="cm-alert-foot">
+        <span className={`cm-status-chip ${alert.status === "Active" ? "cm-status-active" : "cm-status-resolved"}`}>{alert.status.toUpperCase()}</span>
+        <div className="cm-alert-btns">
+          <button className="cm-btn cm-btn-ghost cm-btn-sm" onClick={() => onView(alert)}>VIEW ALERT</button>
+          {alert.status === "Active" && <button className="cm-btn cm-btn-primary cm-btn-sm" onClick={() => onView(alert)}>TAKE ACTION</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FieldCard({ field, onOpen }) {
+  return (
+    <div className={`cm-field-card cm-tone-border-${riskTone(field.risk)}`}>
+      <div className="cm-field-card-head">
+        <div>
+          <div className="cm-field-name">{field.name}</div>
+          <div className="cm-field-crop">{field.crop} · {field.area}</div>
+        </div>
+        <SeverityBadge level={field.risk} />
+      </div>
+      <div className="cm-field-health">
+        <div className="cm-field-health-top"><span>Crop Health</span><b>{field.health}%</b></div>
+        <ProgressBar value={field.health} tone={field.health >= 80 ? "normal" : field.health >= 65 ? "medium" : "critical"} />
+      </div>
+      <div className="cm-field-mini-grid">
+        <div><Droplets size={13} /> {field.moisture}%</div>
+        <div><Thermometer size={13} /> {field.temp}°C</div>
+        <div><FlaskConical size={13} /> N {field.n}</div>
+        <div><Bug size={13} /> {field.pest}</div>
+        <div><Bug size={13} className="cm-icon-disease" /> {field.disease === "None" ? "No disease" : field.disease}</div>
+        <div><Droplets size={13} /> Irrigation: {field.irrigation}</div>
+      </div>
+      <div className="cm-field-updated"><Clock size={12} /> Updated {field.updated} <DemoTag /></div>
+      <button className="cm-btn cm-btn-secondary cm-btn-block cm-btn-sm" onClick={() => onOpen(field)}>OPEN FIELD <ChevronRight size={14} /></button>
+    </div>
+  );
+}
+
+/* ============================================================
+   WORKFLOW + ARCHITECTURE DIAGRAMS
+   ============================================================ */
+
+function WorkflowDiagram({ active }) {
+  const steps = [
+    { key: "sense", icon: Sprout, title: "SENSE", desc: "Capture field information.", items: "Camera · Soil Moisture · NPK · Environment" },
+    { key: "analyze", icon: Cpu, title: "ANALYZE", desc: "Process data locally on the Raspberry Pi.", items: "OpenCV · TensorFlow Lite · Edge AI" },
+    { key: "alert", icon: Siren, title: "ALERT", desc: "Identify problems and notify the farmer.", items: "Disease · Pest · Nutrient · Irrigation · Risk" },
+    { key: "act", icon: User, title: "ACT", desc: "Help the farmer take action.", items: "Irrigate · Inspect · Fertilize · Treat · Monitor" },
+    { key: "feedback", icon: RefreshCw, title: "FEEDBACK", desc: "Record the outcome, then sense again.", items: "Improved · Needs monitoring · Persists" },
+  ];
+  return (
+    <div className="cm-workflow">
+      {steps.map((s, i) => (
+        <React.Fragment key={s.key}>
+          <div className={`cm-workflow-step ${active === s.key ? "cm-workflow-step-active" : ""}`}>
+            <div className="cm-workflow-icon"><s.icon size={20} /></div>
+            <div className="cm-workflow-title">{s.title}</div>
+            <div className="cm-workflow-desc">{s.desc}</div>
+            <div className="cm-workflow-items">{s.items}</div>
+          </div>
+          {i < steps.length - 1 && <ArrowRight className="cm-workflow-arrow" size={18} />}
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
+
+function ArchitectureDiagram() {
+  const Node = ({ children, sub, tone }) => (
+    <div className={`cm-arch-node ${tone ? `cm-arch-node-${tone}` : ""}`}>
+      <div className="cm-arch-node-title">{children}</div>
+      {sub && <div className="cm-arch-node-sub">{sub}</div>}
+    </div>
+  );
+  const Down = () => <div className="cm-arch-arrow">↓</div>;
+  return (
+    <div className="cm-arch">
+      <Node tone="field">🌱 FARM FIELD</Node>
+      <Down />
+      <div className="cm-arch-row">
+        <Node>Camera</Node>
+        <Node>Soil Moisture Sensor</Node>
+        <Node>NPK Sensor</Node>
+      </div>
+      <Down />
+      <Node tone="pi">RASPBERRY PI<br />Central Edge Unit</Node>
+      <Down />
+      <div className="cm-arch-row">
+        <Node>OpenCV</Node>
+        <Node>TensorFlow Lite (Edge AI)</Node>
+        <Node>Sensor Processing</Node>
+      </div>
+      <Down />
+      <Node>Decision Engine</Node>
+      <Down />
+      <Node tone="alert">Alert Engine</Node>
+      <Down />
+      <Node>MQTT / Local Network</Node>
+      <Down />
+      <Node>Dashboard / Mobile App</Node>
+      <Down />
+      <Node tone="farmer">👨‍🌾 FARMER</Node>
+      <Down />
+      <Node>Action + Feedback</Node>
+    </div>
+  );
+}
+
+/* ============================================================
+   MODALS
+   ============================================================ */
+
+function Modal({ title, onClose, children }) {
+  return (
+    <div className="cm-modal-scrim" onClick={onClose}>
+      <div className="cm-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="cm-modal-head">
+          <b>{title}</b>
+          <button onClick={onClose}><X size={18} /></button>
+        </div>
+        <div className="cm-modal-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function IrrigationModal({ onClose, onSave }) {
+  const [field, setField] = useState("Field D");
+  const [liters, setLiters] = useState("320");
+  const [duration, setDuration] = useState("18");
+  const [method, setMethod] = useState("Manual");
+  const [notes, setNotes] = useState("");
+  return (
+    <Modal title="RECORD IRRIGATION" onClose={onClose}>
+      <label>Field
+        <select value={field} onChange={(e) => setField(e.target.value)}>
+          {FIELDS.map((f) => <option key={f.id}>{f.name}</option>)}
+        </select>
+      </label>
+      <label>Water Used (L)
+        <input type="number" value={liters} onChange={(e) => setLiters(e.target.value)} />
+      </label>
+      <label>Duration (minutes)
+        <input type="number" value={duration} onChange={(e) => setDuration(e.target.value)} />
+      </label>
+      <label>Method
+        <select value={method} onChange={(e) => setMethod(e.target.value)}>
+          <option>Manual</option><option>Pump</option><option>Other</option>
+        </select>
+      </label>
+      <label>Notes
+        <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes…" />
+      </label>
+      <button className="cm-btn cm-btn-primary cm-btn-block" onClick={() => onSave({ field, liters, duration, method, notes })}>SAVE</button>
+    </Modal>
+  );
+}
+
+function ActionModal({ alert, onClose, onSave }) {
+  const [farmerAction, setFarmerAction] = useState("Irrigated");
+  const [outcome, setOutcome] = useState("Needs Monitoring");
+  const [notes, setNotes] = useState("");
+  return (
+    <Modal title={`FARMER ACTION — #${alert.id}`} onClose={onClose}>
+      <label>Action Taken
+        <select value={farmerAction} onChange={(e) => setFarmerAction(e.target.value)}>
+          {["Irrigated", "Inspected", "Fertilized", "Treated", "Monitoring", "Ignored", "Other"].map((a) => <option key={a}>{a}</option>)}
+        </select>
+      </label>
+      <label>Outcome
+        <select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+          <option>Successful</option><option>Needs Monitoring</option><option>Issue Persisting</option>
+        </select>
+      </label>
+      <label>Notes
+        <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes…" />
+      </label>
+      <button className="cm-btn cm-btn-primary cm-btn-block" onClick={() => onSave({ farmerAction, outcome, notes })}>SAVE ACTION</button>
+    </Modal>
+  );
+}
+
+/* ============================================================
+   DASHBOARD (HOME)
+   ============================================================ */
+
+function Dashboard({ alerts, setPage, setSelectedField, setSelectedAlert }) {
+  const active = alerts.filter((a) => a.status === "Active");
+  const disease = active.filter((a) => a.type === "Disease");
+  const pest = active.filter((a) => a.type === "Pest");
+  const nutrient = active.filter((a) => a.type === "Nutrient");
+  const irrigationFields = FIELDS.filter((f) => f.irrigation !== "Normal");
+
+  return (
+    <div className="cm-page">
+      <div className="cm-greeting-row">
+        <div>
+          <div className="cm-greeting">Good Evening, Farmer 👋</div>
+          <StatusPill ok>All core systems operational</StatusPill>
+        </div>
+        <DemoTag>PROTOTYPE • DEMO DATA</DemoTag>
+      </div>
+
+      <div className="cm-metric-grid">
+        <MetricCard icon={Sprout} label="OVERALL CROP HEALTH" value="86" unit="%" sub="Healthy" trend="↑ 4.2% this week" tone="normal" onClick={() => setPage("analytics")} />
+        <MetricCard icon={Bug} label="DISEASE ALERTS" value={String(disease.length).padStart(2, "0")} unit="" sub={`Active · Critical 01 · Medium 01`} tone="critical" onClick={() => setPage("disease")} />
+        <MetricCard icon={Bug} label="PEST ALERTS" value={String(pest.length).padStart(2, "0")} unit="" sub="Active · Risk: Medium" tone="medium" onClick={() => setPage("pest")} />
+        <MetricCard icon={FlaskConical} label="NUTRIENT ISSUES" value="03" unit="" sub="Nitrogen 01 · Phosphorus 02" tone="medium" onClick={() => setPage("nutrients")} />
+        <MetricCard icon={Droplets} label="IRRIGATION" value={String(irrigationFields.length).padStart(2, "0")} unit="" sub="Fields need water · Highest priority: Field D" tone="critical" onClick={() => setPage("irrigation")} />
+        <MetricCard icon={Waves} label="DISASTER RISK" value="LOW" unit="" sub="Drought: Medium · Flood: Low" tone="low-ok" onClick={() => setPage("disaster")} />
+      </div>
+
+      <SectionHeading eyebrow="🚨" title="Priority Alerts" subtitle="Sorted critical → medium → low" />
+      <div className="cm-alert-list">
+        {active.sort((a, b) => ({ Critical: 0, Medium: 1, Low: 2 }[a.severity] - { Critical: 0, Medium: 1, Low: 2 }[b.severity])).map((a) => (
+          <AlertCard key={a.id} alert={a} onView={(al) => { setSelectedAlert(al); setPage("alertDetails"); }} />
+        ))}
+      </div>
+
+      <SectionHeading title="Current Field Conditions" right={<DemoTag />} />
+      <div className="cm-conditions-grid">
+        {[
+          ["Temperature", "29°C", Thermometer], ["Humidity", "72%", CloudRain], ["Soil Moisture", "38%", Droplets],
+          ["Soil pH", "6.4", FlaskConical], ["Nitrogen", "Normal", Leaf], ["Phosphorus", "Low", Leaf],
+          ["Potassium", "Normal", Leaf], ["Solar Power", "82%", Sun], ["Battery", "78%", BatteryMedium],
+          ["Raspberry Pi", "ONLINE", Cpu], ["Edge AI", "READY", Bot], ["Last Update", "2 min ago", Clock],
+        ].map(([label, value, Icon]) => (
+          <div className="cm-condition-card" key={label}>
+            <Icon size={16} />
+            <div>
+              <div className="cm-condition-label">{label}</div>
+              <div className="cm-condition-value">{value}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <SectionHeading eyebrow="🌾" title="My Fields" subtitle="Tap a field's status marker for a quick look" />
+      <div className="cm-farmmap">
+        {FIELDS.map((f) => (
+          <button key={f.id} className={`cm-farmmap-plot cm-tone-border-${riskTone(f.risk)}`} onClick={() => { setSelectedField(f); setPage("fieldDetails"); }}>
+            <span className={`cm-dot cm-dot-${riskTone(f.risk)}`} />
+            <div className="cm-farmmap-name">{f.name}</div>
+            <div className="cm-farmmap-crop">{f.crop}</div>
+            <SeverityBadge level={f.risk} />
+          </button>
+        ))}
+      </div>
+
+      <SectionHeading eyebrow="🔁" title="Sense → Analyze → Alert → Act" subtitle="The core ChangeMakers loop" />
+      <WorkflowDiagram />
+
+      <SectionHeading eyebrow="📋" title="Recent Activity" />
+      <div className="cm-timeline">
+        {ACTIVITY_LOG.map((a, i) => (
+          <div className="cm-timeline-row" key={i}>
+            <div className="cm-timeline-time">{a.time}</div>
+            <div className="cm-timeline-dot" />
+            <div className="cm-timeline-content">
+              <b>{a.title}</b> <span className="cm-timeline-field">{a.field}</span>
+              <p>{a.detail}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   MY FIELDS
+   ============================================================ */
+
+function MyFields({ setPage, setSelectedField }) {
+  return (
+    <div className="cm-page">
+      <SectionHeading eyebrow="🌾" title="My Fields" subtitle="Every monitored field, updated by local sensors and Edge AI." right={<DemoTag />} />
+      <div className="cm-fields-grid">
+        {FIELDS.map((f) => (
+          <FieldCard key={f.id} field={f} onOpen={(field) => { setSelectedField(field); setPage("fieldDetails"); }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   FIELD DETAILS
+   ============================================================ */
+
+function FieldDetails({ field, setPage }) {
+  if (!field) return <div className="cm-page">Select a field from My Fields.</div>;
+  return (
+    <div className="cm-page">
+      <button className="cm-back" onClick={() => setPage("fields")}><ChevronLeft size={15} /> Back to My Fields</button>
+      <div className="cm-field-header">
+        <div>
+          <div className="cm-field-header-name">{field.name.toUpperCase()} · {field.crop.toUpperCase()}</div>
+          <div className="cm-field-header-meta">{field.area} · Last update {field.updated}</div>
+        </div>
+        <div className="cm-field-header-right">
+          <div className="cm-field-header-score">{field.health}%</div>
+          <SeverityBadge level={field.health >= 80 ? "Normal" : field.health >= 65 ? "Medium" : "Critical"} />
+          <div className="cm-field-header-flag">⚠️ {field.health < 80 ? "ATTENTION REQUIRED" : "ON TRACK"}</div>
+        </div>
+      </div>
+
+      <SectionHeading title="Sensor Readings" right={<DemoTag />} />
+      <div className="cm-conditions-grid">
+        {[
+          ["Temperature", `${field.temp}°C`, Thermometer], ["Humidity", `${field.humidity}%`, CloudRain],
+          ["Soil Moisture", `${field.moisture}%`, Droplets], ["Soil pH", field.ph, FlaskConical],
+          ["Nitrogen", field.n, Leaf], ["Phosphorus", field.p, Leaf], ["Potassium", field.k, Leaf],
+          ["Solar Power", "82%", Sun], ["Battery", "78%", BatteryMedium],
+        ].map(([label, value, Icon]) => (
+          <div className="cm-condition-card" key={label}><Icon size={16} /><div><div className="cm-condition-label">{label}</div><div className="cm-condition-value">{value}</div></div></div>
+        ))}
+      </div>
+
+      <div className="cm-two-col">
+        <div className="cm-panel">
+          <div className="cm-panel-title">🦠 Disease Status</div>
+          <p><b>Possible disease:</b> {field.disease}</p>
+          {field.disease !== "None" && <>
+            <p><b>AI confidence:</b> 94% <DemoTag>AI-Assisted</DemoTag></p>
+            <p><b>Severity:</b> <SeverityBadge level="Critical" /></p>
+          </>}
+          <p><b>Suggested action:</b> Inspect affected plants and verify before treatment.</p>
+        </div>
+        <div className="cm-panel">
+          <div className="cm-panel-title">🐛 Pest Status</div>
+          <p><b>Risk:</b> {field.pest}</p>
+          <p><b>AI confidence:</b> {field.pest !== "Normal" ? "91%" : "—"}</p>
+          <p><b>Last detected:</b> {field.pest !== "Normal" ? "18:30" : "—"}</p>
+        </div>
+      </div>
+
+      <div className="cm-two-col">
+        <div className="cm-panel">
+          <div className="cm-panel-title">🧪 Nutrient Status</div>
+          <p>N: <b>{field.n}</b> · P: <b>{field.p}</b> · K: <b>{field.k}</b> · pH: <b>{field.ph}</b></p>
+        </div>
+        <div className="cm-panel">
+          <div className="cm-panel-title">💧 Irrigation Status</div>
+          <p><b>Current moisture:</b> {field.moisture}%</p>
+          <p><b>Configured range:</b> 45–50%</p>
+          <p><b>Recommendation:</b> {field.irrigation}</p>
+        </div>
+      </div>
+
+      <SectionHeading title="Historical Trends" right={<DemoTag />} />
+      <div className="cm-chart-grid">
+        <ChartCard title="Crop Health"><LineChart data={CROP_HEALTH_TREND}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Line type="monotone" dataKey="health" stroke="var(--primary)" strokeWidth={2} dot={false} /></LineChart></ChartCard>
+        <ChartCard title="Soil Moisture (24h)"><AreaChart data={MOISTURE_TREND_24H}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="t" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Area type="monotone" dataKey="moisture" stroke="var(--accent2)" fill="var(--accent2)" fillOpacity={0.2} /></AreaChart></ChartCard>
+        <ChartCard title="NPK Trend"><LineChart data={NPK_TREND}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Line type="monotone" dataKey="N" stroke="var(--secondary)" strokeWidth={2} dot={false} /><Line type="monotone" dataKey="P" stroke="var(--accent2)" strokeWidth={2} dot={false} /><Line type="monotone" dataKey="K" stroke="var(--primary)" strokeWidth={2} dot={false} /></LineChart></ChartCard>
+      </div>
+
+      <SectionHeading title="Event Timeline" />
+      <div className="cm-timeline">
+        {FIELD_TIMELINE.map((t, i) => (
+          <div className="cm-timeline-row" key={i}>
+            <div className="cm-timeline-time">{t.time}</div>
+            <div className="cm-timeline-dot" />
+            <div className="cm-timeline-content"><p>{t.text}</p></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ChartCard({ title, children, height = 200 }) {
+  return (
+    <div className="cm-panel">
+      <div className="cm-panel-title">{title}</div>
+      <ResponsiveContainer width="100%" height={height}>{children}</ResponsiveContainer>
+    </div>
+  );
+}
+
+/* ============================================================
+   AI DETECTION
+   ============================================================ */
+
+function AIDetection({ onCreateAlert }) {
+  const [imgSrc, setImgSrc] = useState(null);
+  const [stage, setStage] = useState(0); // 0 idle, 1..5 processing steps, 6 done
+  const [result, setResult] = useState(null);
+  const fileRef = useRef(null);
+
+  const STEPS = ["OpenCV Preprocessing", "Edge AI Inference (TensorFlow Lite)", "Detection", "Confidence", "Severity"];
+
+  const runPipeline = useCallback(() => {
+    setStage(1);
+    setResult(null);
+    let s = 1;
+    const iv = setInterval(() => {
+      s += 1;
+      setStage(s);
+      if (s >= STEPS.length + 1) {
+        clearInterval(iv);
+        setResult({
+          disease: "Leaf Disease", confidence: 94, severity: "Critical", crop: "Tomato", field: "Field A",
+          symptoms: ["Leaf discoloration", "Visible lesions", "Damaged leaf area"],
+          action: "Inspect affected plants and verify the recommendation before treatment.",
+        });
+      }
+    }, 650);
+  }, []);
+
+  const handleFile = (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => { setImgSrc(e.target.result); runPipeline(); };
+    reader.readAsDataURL(file);
+  };
+
+  const reset = () => { setImgSrc(null); setStage(0); setResult(null); };
+
+  return (
+    <div className="cm-page">
+      <DemoTag>PROTOTYPE • DEMO DATA</DemoTag>
+      <div className="cm-two-col cm-ai-layout">
+        <div className="cm-panel">
+          <div className="cm-panel-title">CROP IMAGE</div>
+          {!imgSrc && (
+            <div className="cm-dropzone" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); handleFile(e.dataTransfer.files[0]); }}>
+              <Camera size={30} />
+              <p>Drag & drop an image, or use a button below</p>
+              <div className="cm-ai-btn-row">
+                <button className="cm-btn cm-btn-primary" onClick={() => fileRef.current.click()}><Upload size={14} /> UPLOAD IMAGE</button>
+                <button className="cm-btn cm-btn-secondary" onClick={() => handleFile(null) || fileRef.current.click()}><Camera size={14} /> CAPTURE IMAGE</button>
+              </div>
+              <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => handleFile(e.target.files[0])} />
+              <p className="cm-ai-camera-note">Camera capture uses the demo interface — no live camera required for this prototype.</p>
+            </div>
+          )}
+          {imgSrc && (
+            <div className="cm-ai-preview">
+              <img src={imgSrc} alt="Crop upload preview" />
+              <div className="cm-ai-received"><CheckCircle2 size={14} /> IMAGE RECEIVED</div>
+              <button className="cm-btn cm-btn-ghost cm-btn-sm" onClick={reset}>ANALYZE ANOTHER IMAGE</button>
+            </div>
+          )}
+        </div>
+
+        <div className="cm-panel">
+          <div className="cm-panel-title">AI ANALYSIS</div>
+          {stage === 0 && <p className="cm-muted">Upload an image to begin the demo AI pipeline.</p>}
+          {stage > 0 && (
+            <div className="cm-ai-steps">
+              {STEPS.map((s, i) => (
+                <div key={s} className={`cm-ai-step ${stage > i + 1 ? "cm-ai-step-done" : stage === i + 1 ? "cm-ai-step-active" : ""}`}>
+                  <div className="cm-ai-step-num">{i + 1}</div>
+                  <div>
+                    <div className="cm-ai-step-title">{s}</div>
+                    <div className="cm-ai-step-status">{stage > i + 1 ? "Complete" : stage === i + 1 ? "Processing…" : "Waiting"}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {result && (
+            <div className="cm-ai-result">
+              <DemoTag>DEMO AI RESULT</DemoTag>
+              <div className="cm-ai-conf-circle">
+                <svg viewBox="0 0 120 120">
+                  <circle cx="60" cy="60" r="52" className="cm-conf-track" />
+                  <circle cx="60" cy="60" r="52" className="cm-conf-fill" strokeDasharray={`${(result.confidence / 100) * 326.7} 326.7`} />
+                </svg>
+                <div className="cm-ai-conf-num">{result.confidence}%<span>AI Confidence</span></div>
+              </div>
+              <div className="cm-ai-conf-legend">
+                <div><span className="cm-dot cm-dot-critical" /> Possible Disease {result.confidence}%</div>
+                <div><span className="cm-dot cm-dot-normal" /> Healthy {100 - result.confidence}%</div>
+              </div>
+              <div className="cm-ai-result-grid">
+                <div><span>Possible Detection</span><b>{result.disease}</b></div>
+                <div><span>Severity</span><SeverityBadge level={result.severity} /></div>
+                <div><span>Crop</span><b>{result.crop}</b></div>
+                <div><span>Field</span><b>{result.field}</b></div>
+              </div>
+              <div className="cm-ai-symptoms"><b>Possible Symptoms</b><ul>{result.symptoms.map((s) => <li key={s}>{s}</li>)}</ul></div>
+              <p className="cm-alert-action"><b>Suggested action:</b> {result.action}</p>
+              <p className="cm-trust-note"><Info size={13} /> AI results are intended to support farmer decision-making. Verify recommendations before treatment or major intervention.</p>
+              <div className="cm-ai-btn-row">
+                <button className="cm-btn cm-btn-ghost cm-btn-sm">SAVE RESULT</button>
+                <button className="cm-btn cm-btn-primary cm-btn-sm" onClick={() => onCreateAlert(result)}>CREATE ALERT</button>
+                <button className="cm-btn cm-btn-secondary cm-btn-sm" onClick={reset}>ANALYZE ANOTHER</button>
+              </div>
+              <div className="cm-ai-modelinfo">
+                <div><span>Model</span><b>TensorFlow Lite</b></div>
+                <div><span>Processing</span><b>Edge / Local</b></div>
+                <div><span>Preprocessing</span><b>OpenCV</b></div>
+                <div><span>Status</span><b>Demo / Prototype</b></div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   ALERT CENTER + DETAILS
+   ============================================================ */
+
+function AlertCenter({ alerts, setPage, setSelectedAlert, resolveAlert }) {
+  const [tab, setTab] = useState("ALL");
+  const filtered = alerts.filter((a) => tab === "ALL" ? true : tab === "RESOLVED" ? a.status === "Resolved" : a.severity.toUpperCase() === tab);
+  return (
+    <div className="cm-page">
+      <div className="cm-tabs">
+        {["ALL", "CRITICAL", "MEDIUM", "LOW", "RESOLVED"].map((t) => (
+          <button key={t} className={`cm-tab ${tab === t ? "cm-tab-active" : ""}`} onClick={() => setTab(t)}>{t}</button>
+        ))}
+      </div>
+      <div className="cm-alert-list">
+        {filtered.map((a) => (
+          <div key={a.id}>
+            <AlertCard alert={a} onView={(al) => { setSelectedAlert(al); setPage("alertDetails"); }} />
+          </div>
+        ))}
+        {filtered.length === 0 && <p className="cm-muted">No alerts in this filter.</p>}
+      </div>
+    </div>
+  );
+}
+
+function AlertDetails({ alert, setPage, resolveAlert }) {
+  const [showAction, setShowAction] = useState(false);
+  const [saved, setSaved] = useState(null);
+  if (!alert) return <div className="cm-page">Select an alert from the Alert Center.</div>;
+  return (
+    <div className="cm-page">
+      <button className="cm-back" onClick={() => setPage("alerts")}><ChevronLeft size={15} /> Back to Alert Center</button>
+      <div className="cm-panel">
+        <div className="cm-alert-head"><SeverityBadge level={alert.severity} /><span className="cm-alert-title">ALERT #{alert.id}</span></div>
+        <div className="cm-alert-grid">
+          <div><span>Alert Type</span><b>{alert.type}</b></div>
+          <div><span>Field</span><b>{alert.field}</b></div>
+          <div><span>Crop</span><b>{alert.crop}</b></div>
+          <div><span>Detected</span><b>{alert.detected}</b></div>
+          <div><span>Source</span><b>{alert.source}</b></div>
+          <div><span>Current</span><b>{alert.current}</b></div>
+          <div><span>Configured threshold</span><b>{alert.threshold}</b></div>
+        </div>
+        <p className="cm-alert-desc">{alert.description}</p>
+        <p className="cm-alert-action"><b>Suggested action:</b> {alert.action}</p>
+
+        {saved ? (
+          <div className="cm-feedback-box">
+            <div className="cm-panel-title">🔄 Action & Feedback recorded</div>
+            <p>Action taken: <b>{saved.farmerAction}</b></p>
+            <p>Outcome: <b>{saved.outcome}</b></p>
+            {saved.notes && <p>Notes: {saved.notes}</p>}
+          </div>
+        ) : (
+          <button className="cm-btn cm-btn-primary" onClick={() => setShowAction(true)}>RECORD FARMER ACTION</button>
+        )}
+        {alert.status === "Active" && (
+          <button className="cm-btn cm-btn-secondary" style={{ marginLeft: 8 }} onClick={() => resolveAlert(alert.id)}>RESOLVE</button>
+        )}
+      </div>
+      {showAction && (
+        <ActionModal
+          alert={alert}
+          onClose={() => setShowAction(false)}
+          onSave={(v) => { setSaved(v); setShowAction(false); }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ============================================================
+   IRRIGATION
+   ============================================================ */
+
+function Irrigation({ irrigationEvents, addIrrigationEvent }) {
+  const [showModal, setShowModal] = useState(false);
+  return (
+    <div className="cm-page">
+      <div className="cm-two-col">
+        <div className="cm-panel">
+          <div className="cm-panel-title">CURRENT SOIL MOISTURE</div>
+          <div className="cm-gauge-wrap">
+            <svg viewBox="0 0 120 70" className="cm-gauge">
+              <path d="M10,65 A50,50 0 0,1 110,65" className="cm-gauge-track" />
+              <path d="M10,65 A50,50 0 0,1 110,65" className="cm-gauge-fill" strokeDasharray={`${(38 / 100) * 157} 157`} />
+            </svg>
+            <div className="cm-gauge-value">38%</div>
+          </div>
+          <p><b>Configured range:</b> 45–50%</p>
+          <p className="cm-status-warn"><AlertTriangle size={14} /> IRRIGATION RECOMMENDED</p>
+          <p><b>Water requirement:</b> 320 L · Field D · Chilli</p>
+          <button className="cm-btn cm-btn-primary cm-btn-block" onClick={() => setShowModal(true)}>RECORD IRRIGATION</button>
+        </div>
+        <ChartCard title="Soil Moisture Trend (24 Hours)" height={260}>
+          <AreaChart data={MOISTURE_TREND_24H}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="t" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Area type="monotone" dataKey="moisture" stroke="var(--accent2)" fill="var(--accent2)" fillOpacity={0.2} /></AreaChart>
+        </ChartCard>
+      </div>
+
+      <SectionHeading title="Irrigation History" />
+      <ChartCard title="Water Used (Liters)">
+        <BarChart data={irrigationEvents}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Bar dataKey="liters" fill="var(--secondary)" radius={[4, 4, 0, 0]} /></BarChart>
+      </ChartCard>
+
+      {showModal && (
+        <IrrigationModal
+          onClose={() => setShowModal(false)}
+          onSave={(data) => { addIrrigationEvent(data); setShowModal(false); }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ============================================================
+   NUTRIENT MONITORING
+   ============================================================ */
+
+function NutrientMonitoring() {
+  const items = [
+    { label: "NITROGEN", value: 78, status: "NORMAL", tone: "normal" },
+    { label: "PHOSPHORUS", value: 51, status: "LOW", tone: "medium" },
+    { label: "POTASSIUM", value: 69, status: "NORMAL", tone: "normal" },
+  ];
+  return (
+    <div className="cm-page">
+      <div className="cm-nutrient-grid">
+        {items.map((it) => (
+          <div key={it.label} className="cm-panel cm-nutrient-card">
+            <div className="cm-panel-title">{it.label}</div>
+            <div className="cm-nutrient-value">{it.value}%</div>
+            <SeverityBadge level={it.tone === "normal" ? "Normal" : "Low"} />
+            <ProgressBar value={it.value} tone={it.tone} />
+          </div>
+        ))}
+        <div className="cm-panel cm-nutrient-card">
+          <div className="cm-panel-title">SOIL pH</div>
+          <div className="cm-nutrient-value">6.4</div>
+          <SeverityBadge level="Normal" />
+        </div>
+      </div>
+
+      <SectionHeading title="NPK Trend" right={<DemoTag />} />
+      <ChartCard title="Nitrogen · Phosphorus · Potassium" height={260}>
+        <LineChart data={NPK_TREND}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Line type="monotone" dataKey="N" stroke="var(--secondary)" strokeWidth={2} dot={false} /><Line type="monotone" dataKey="P" stroke="var(--accent2)" strokeWidth={2} dot={false} /><Line type="monotone" dataKey="K" stroke="var(--primary)" strokeWidth={2} dot={false} /></LineChart>
+      </ChartCard>
+
+      <SectionHeading title="Nutrient Attention" />
+      <div className="cm-panel">
+        <p>Phosphorus is below the configured crop threshold.</p>
+        <p className="cm-alert-action"><b>Suggested action:</b> Review soil/fertilizer recommendation.</p>
+        <p className="cm-muted-note">Thresholds shown are configured demo thresholds, not universal agricultural standards.</p>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   DISEASE MONITORING
+   ============================================================ */
+
+function DiseaseMonitoring() {
+  return (
+    <div className="cm-page">
+      <div className="cm-metric-grid cm-metric-grid-4">
+        <MetricCard icon={Bug} label="TOTAL DETECTIONS" value="05" unit="" tone="normal" />
+        <MetricCard icon={Siren} label="ACTIVE" value="02" unit="" tone="critical" />
+        <MetricCard icon={CheckCircle2} label="RESOLVED" value="03" unit="" tone="low-ok" />
+        <MetricCard icon={AlertTriangle} label="CRITICAL" value="01" unit="" tone="critical" />
+      </div>
+      <SectionHeading title="Disease Detection Trend — Last 7 Days" right={<DemoTag />} />
+      <ChartCard title="Detections per day">
+        <BarChart data={DISEASE_TREND}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} allowDecimals={false} /><Tooltip /><Bar dataKey="detections" fill="var(--critical)" radius={[4, 4, 0, 0]} /></BarChart>
+      </ChartCard>
+
+      <SectionHeading title="Detections" />
+      <div className="cm-table-wrap">
+        <table className="cm-table">
+          <thead><tr><th>Date</th><th>Time</th><th>Field</th><th>Crop</th><th>Possible Disease</th><th>Confidence</th><th>Severity</th><th>Status</th></tr></thead>
+          <tbody>
+            {DISEASE_DETECTIONS.map((d, i) => (
+              <tr key={i}>
+                <td data-label="Date">{d.date}</td><td data-label="Time">{d.time}</td><td data-label="Field">{d.field}</td>
+                <td data-label="Crop">{d.crop}</td><td data-label="Disease">{d.disease}</td><td data-label="Confidence">{d.confidence}</td>
+                <td data-label="Severity">{d.severity !== "—" ? <SeverityBadge level={d.severity} /> : "—"}</td>
+                <td data-label="Status"><span className={`cm-status-chip ${d.status === "Active" ? "cm-status-active" : "cm-status-resolved"}`}>{d.status.toUpperCase()}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="cm-summary-strip">
+        <div><span>Most affected field</span><b>Field A</b></div>
+        <div><span>Latest detection</span><b>28 Aug, 18:30</b></div>
+        <div><span>Highest confidence</span><b>94%</b></div>
+        <div><span>Active critical cases</span><b>1</b></div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   PEST MONITORING
+   ============================================================ */
+
+function PestMonitoring() {
+  return (
+    <div className="cm-page">
+      <div className="cm-metric-grid cm-metric-grid-3">
+        <MetricCard icon={Waves} label="CURRENT PEST RISK" value="MEDIUM" unit="" tone="medium" />
+        <MetricCard icon={Siren} label="ACTIVE PEST ALERTS" value="01" unit="" tone="medium" />
+        <MetricCard icon={MapPin} label="AFFECTED FIELDS" value="01" unit="" tone="medium" />
+      </div>
+      <div className="cm-panel">
+        <div className="cm-panel-title">Field B · Rice</div>
+        <p><b>Possible pest activity:</b> Aphid-like activity</p>
+        <p><b>AI confidence:</b> 91% <DemoTag>AI-Assisted</DemoTag></p>
+        <p><b>Severity:</b> <SeverityBadge level="Medium" /></p>
+        <p><b>Detected:</b> 18:30</p>
+        <p className="cm-alert-action"><b>Suggested action:</b> Inspect affected plants.</p>
+      </div>
+      <SectionHeading title="Pest Activity Trend — Last 7 Days" right={<DemoTag />} />
+      <ChartCard title="Events per day">
+        <BarChart data={PEST_TREND}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} allowDecimals={false} /><Tooltip /><Bar dataKey="events" fill="var(--accent2)" radius={[4, 4, 0, 0]} /></BarChart>
+      </ChartCard>
+    </div>
+  );
+}
+
+/* ============================================================
+   DISASTER RESILIENCE
+   ============================================================ */
+
+function DisasterResilience() {
+  return (
+    <div className="cm-page">
+      <div className="cm-metric-grid cm-metric-grid-3">
+        <MetricCard icon={Waves} label="DROUGHT RISK" value="MEDIUM" unit="" tone="medium" />
+        <MetricCard icon={CloudRain} label="FLOOD / EXCESS MOISTURE RISK" value="LOW" unit="" tone="low-ok" />
+        <MetricCard icon={ShieldCheck} label="FIELD RESILIENCE" value="ACTIVE" unit="" tone="normal" />
+      </div>
+      <div className="cm-two-col">
+        <div className="cm-panel">
+          <div className="cm-panel-title">🌵 Drought Monitoring</div>
+          <p><b>Soil moisture trend:</b> Declining over 24h</p>
+          <p><b>Irrigation demand:</b> Elevated</p>
+          <p><b>Water usage:</b> 320 L today <DemoTag /></p>
+          <p><b>Fields at risk:</b> Field D, Field A</p>
+          <p><b>Last detected moisture drop:</b> 18:42</p>
+          <p className="cm-alert-action"><b>Suggested action:</b> Prioritize irrigation for Field D.</p>
+        </div>
+        <div className="cm-panel">
+          <div className="cm-panel-title">🌊 Flood / Excess Moisture Monitoring</div>
+          <p><b>Soil moisture:</b> 38% average</p>
+          <p><b>Excess moisture status:</b> None detected</p>
+          <p><b>Field risk:</b> Low</p>
+          <p><b>Recent rainfall:</b> Not available in this prototype</p>
+          <p className="cm-alert-action"><b>Suggested action:</b> Continue routine drainage inspection.</p>
+          <p className="cm-muted-note">This is Flood Risk Monitoring based on soil moisture only — not a flood prediction model.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   ANALYTICS
+   ============================================================ */
+
+function Analytics() {
+  return (
+    <div className="cm-page">
+      <div className="cm-filter-row">
+        <select><option>7 Days</option><option>30 Days</option><option>90 Days</option></select>
+        <select><option>All Fields</option>{FIELDS.map((f) => <option key={f.id}>{f.name}</option>)}</select>
+        <select><option>All Crops</option><option>Tomato</option><option>Rice</option><option>Groundnut</option><option>Chilli</option></select>
+      </div>
+
+      <SectionHeading title="Crop Health by Field" />
+      <div className="cm-panel">
+        {FIELDS.map((f) => (
+          <div className="cm-health-row" key={f.id}>
+            <span>{f.name}</span>
+            <ProgressBar value={f.health} tone={f.health >= 80 ? "normal" : f.health >= 65 ? "medium" : "critical"} />
+            <b>{f.health}%</b>
+          </div>
+        ))}
+      </div>
+
+      <div className="cm-chart-grid">
+        <ChartCard title="Crop Health Trend"><LineChart data={CROP_HEALTH_TREND}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Line type="monotone" dataKey="health" stroke="var(--primary)" strokeWidth={2} dot={false} /></LineChart></ChartCard>
+        <ChartCard title="Disease Detection Trend"><BarChart data={DISEASE_TREND}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} allowDecimals={false} /><Tooltip /><Bar dataKey="detections" fill="var(--critical)" radius={[4, 4, 0, 0]} /></BarChart></ChartCard>
+        <ChartCard title="Pest Detection Trend"><BarChart data={PEST_TREND}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} allowDecimals={false} /><Tooltip /><Bar dataKey="events" fill="var(--accent2)" radius={[4, 4, 0, 0]} /></BarChart></ChartCard>
+        <ChartCard title="Soil Moisture Trend"><AreaChart data={MOISTURE_TREND_24H}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="t" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Area type="monotone" dataKey="moisture" stroke="var(--accent2)" fill="var(--accent2)" fillOpacity={0.2} /></AreaChart></ChartCard>
+        <ChartCard title="NPK Trend"><LineChart data={NPK_TREND}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Line type="monotone" dataKey="N" stroke="var(--secondary)" strokeWidth={2} dot={false} /><Line type="monotone" dataKey="P" stroke="var(--accent2)" strokeWidth={2} dot={false} /><Line type="monotone" dataKey="K" stroke="var(--primary)" strokeWidth={2} dot={false} /></LineChart></ChartCard>
+        <ChartCard title="Irrigation Usage"><BarChart data={IRRIGATION_HISTORY}><CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" /><XAxis dataKey="day" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Bar dataKey="liters" fill="var(--secondary)" radius={[4, 4, 0, 0]} /></BarChart></ChartCard>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   SYSTEM STATUS
+   ============================================================ */
+
+function SystemStatus() {
+  const rows = [
+    ["Camera", "CONNECTED", true], ["Soil Moisture Sensor", "CONNECTED", true], ["NPK Sensor", "CONNECTED", true],
+    ["TensorFlow Lite", "READY", true], ["OpenCV", "READY", true], ["MQTT", "READY / CONNECTED (Demo)", true], ["Offline AI", "READY", true],
+  ];
+  return (
+    <div className="cm-page">
+      <div className="cm-panel">
+        <div className="cm-panel-title">RASPBERRY PI <DemoTag>PROTOTYPE</DemoTag></div>
+        <StatusPill ok>ONLINE</StatusPill>
+        <p><b>Role:</b> Central Edge Computing + Processing Unit</p>
+        <div className="cm-pi-grid">
+          {[["CPU", "Demo"], ["Memory", "Demo"], ["Temperature", "Demo"], ["Storage", "Demo"], ["Uptime", "Demo"]].map(([l, v]) => (
+            <div key={l}><span>{l}</span><b>{v}</b></div>
+          ))}
+        </div>
+      </div>
+
+      <div className="cm-status-list">
+        {rows.map(([label, status]) => (
+          <div className="cm-status-row" key={label}>
+            <span>{label}</span>
+            <StatusPill ok>{status}</StatusPill>
+          </div>
+        ))}
+      </div>
+
+      <div className="cm-two-col">
+        <div className="cm-panel">
+          <div className="cm-panel-title">☀️ Solar Power</div>
+          <ProgressBar value={82} tone="normal" /><p>82%</p>
+        </div>
+        <div className="cm-panel">
+          <div className="cm-panel-title">🔋 Battery</div>
+          <ProgressBar value={78} tone="normal" /><p>78%</p>
+        </div>
+      </div>
+      <p className="cm-muted-note">All values shown are DEMO / PROTOTYPE unless connected to actual hardware. Last data update: 2 minutes ago.</p>
+    </div>
+  );
+}
+
+/* ============================================================
+   SYSTEM ARCHITECTURE
+   ============================================================ */
+
+function SystemArchitecturePage() {
+  return (
+    <div className="cm-page">
+      <div className="cm-panel">
+        <ArchitectureDiagram />
+      </div>
+      <p className="cm-muted-note">Hardware note: the ChangeMakers prototype uses a Raspberry Pi as the sole on-field controller. No Arduino or additional microcontroller is used.</p>
+    </div>
+  );
+}
+
+/* ============================================================
+   SETTINGS
+   ============================================================ */
+
+function Settings() {
+  const sections = [
+    "Profile", "Language", "Notifications", "Alert Preferences", "Fields", "Crops",
+    "Sensors", "Thresholds", "Offline Mode", "System Information",
+  ];
+  const [expanded, setExpanded] = useState("Thresholds");
+  return (
+    <div className="cm-page">
+      <div className="cm-settings-list">
+        {sections.map((s) => (
+          <div className="cm-settings-item" key={s}>
+            <button className="cm-settings-item-head" onClick={() => setExpanded(expanded === s ? null : s)}>
+              <span>{s}</span>
+              <ChevronDown size={16} className={expanded === s ? "cm-rotate" : ""} />
+            </button>
+            {expanded === s && s === "Thresholds" && (
+              <div className="cm-settings-item-body">
+                <label>Crop
+                  <select><option>Tomato</option><option>Rice</option><option>Groundnut</option><option>Chilli</option></select>
+                </label>
+                <label>Parameter
+                  <select><option>Soil Moisture</option><option>Temperature</option><option>Humidity</option><option>Nitrogen</option><option>Phosphorus</option><option>Potassium</option><option>pH</option></select>
+                </label>
+                <div className="cm-threshold-row">
+                  <label>Minimum <input type="number" placeholder="e.g. 30" /></label>
+                  <label>Maximum <input type="number" placeholder="e.g. 50" /></label>
+                </div>
+                <button className="cm-btn cm-btn-primary">SAVE THRESHOLD</button>
+                <p className="cm-muted-note">These are configured thresholds for this prototype, not universally valid agricultural standards.</p>
+              </div>
+            )}
+            {expanded === s && s !== "Thresholds" && (
+              <div className="cm-settings-item-body"><p className="cm-muted">Prototype placeholder — configure {s.toLowerCase()} here in a future build.</p></div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   DEMO / PRESENTATION MODE BANNERS
+   ============================================================ */
+
+function DemoModeBanner({ onRun }) {
+  return (
+    <div className="cm-demo-banner">
+      <div>
+        <b>🎬 DEMO MODE</b>
+        <p>Runs Field D through a simulated Sense → Analyze → Alert → Act → Feedback cycle.</p>
+      </div>
+      <button className="cm-btn cm-btn-primary" onClick={onRun}><Play size={14} /> RUN DEMO SEQUENCE</button>
+    </div>
+  );
+}
+
+function DemoRunnerModal({ onClose }) {
+  const steps = [
+    "SENSE — Soil moisture decreases: 38% → 22%",
+    "ANALYZE — Raspberry Pi processes the sensor data",
+    "ALERT — Critical irrigation alert raised for Field D",
+    "FARMER OPENS ALERT — Alert details shown",
+    "ACT — Farmer selects: Irrigated (320 L)",
+    "FEEDBACK — Outcome: Problem improved",
+    "UPDATE — Alert marked RESOLVED",
+    "FIELD STATUS — Soil moisture: 22% → 42%",
+    "CROP HEALTH — Status improves",
+    "TIMELINE — All events recorded",
+  ];
+  const [i, setI] = useState(0);
+  React.useEffect(() => {
+    if (i >= steps.length - 1) return;
+    const t = setTimeout(() => setI((v) => v + 1), 900);
+    return () => clearTimeout(t);
+  }, [i]);
+  return (
+    <Modal title="DEMO SEQUENCE" onClose={onClose}>
+      <div className="cm-demo-steps">
+        {steps.map((s, idx) => (
+          <div key={s} className={`cm-demo-step ${idx <= i ? "cm-demo-step-done" : ""}`}>
+            <CheckCircle2 size={14} /> {s}
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+function PresentationOverlay({ onClose }) {
+  return (
+    <div className="cm-present-overlay">
+      <button className="cm-present-exit" onClick={onClose}><X size={16} /> Exit Presentation Mode</button>
+      <div className="cm-present-inner">
+        <div className="cm-brand-mark cm-brand-mark-lg"><Sprout size={32} /></div>
+        <h1>CHANGE MAKERS</h1>
+        <p className="cm-present-tag">"Sense. Analyze. Alert. Act."</p>
+        <div className="cm-present-flow">
+          {["PROBLEM", "SENSE", "ANALYZE", "AI DETECTION", "ALERT", "FARMER ACTION", "FEEDBACK", "IMPACT"].map((s, i, arr) => (
+            <React.Fragment key={s}>
+              <span>{s}</span>{i < arr.length - 1 && <ArrowRight size={16} />}
+            </React.Fragment>
+          ))}
+        </div>
+        <div className="cm-present-arch"><ArchitectureDiagram /></div>
+        <p className="cm-present-foot">Central Edge Unit: Raspberry Pi · SIH 2026 · SIH26180</p>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   APP ROOT
+   ============================================================ */
+
+function App() {
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [page, setPage] = useState("dashboard");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
+  const [lang, setLang] = useState("en");
+  const [selectedField, setSelectedField] = useState(null);
+  const [selectedAlert, setSelectedAlert] = useState(null);
+  const [alerts, setAlerts] = useState(INITIAL_ALERTS);
+  const [irrigationEvents, setIrrigationEvents] = useState(IRRIGATION_HISTORY);
+  const [showDemoRunner, setShowDemoRunner] = useState(false);
+  const [presentationMode, setPresentationMode] = useState(false);
+
+  const resolveAlert = (id) => setAlerts((prev) => prev.map((a) => a.id === id ? { ...a, status: "Resolved" } : a));
+
+  const addIrrigationEvent = (data) => {
+    setIrrigationEvents((prev) => [...prev.filter((p) => p.day !== "Today"), { day: "Today", liters: Number(data.liters) || 0 }]);
+    resolveAlert("CM-1024");
+  };
+
+  const onCreateAlertFromAI = (result) => {
+    const newAlert = {
+      id: `CM-${1030 + alerts.length}`, type: "Disease", title: `${result.disease} Detected`, field: result.field, crop: result.crop,
+      severity: result.severity, detected: "Just now", source: "Camera + Edge AI", confidence: `${result.confidence}%`,
+      current: result.disease, threshold: "—", description: "AI-assisted detection from uploaded crop image.",
+      action: result.action, status: "Active",
+    };
+    setAlerts((prev) => [newAlert, ...prev]);
+    setPage("alerts");
+  };
+
+  const activeCount = alerts.filter((a) => a.status === "Active").length;
+
+  if (!loggedIn) {
+    return (
+      <div className="cm-root">
+        <GlobalStyle />
+        <Login onLogin={() => setLoggedIn(true)} />
+      </div>
+    );
+  }
+
+  let pageContent;
+  switch (page) {
+    case "dashboard": pageContent = <Dashboard alerts={alerts} setPage={setPage} setSelectedField={setSelectedField} setSelectedAlert={setSelectedAlert} />; break;
+    case "fields": pageContent = <MyFields setPage={setPage} setSelectedField={setSelectedField} />; break;
+    case "fieldDetails": pageContent = <FieldDetails field={selectedField} setPage={setPage} />; break;
+    case "ai": pageContent = <AIDetection onCreateAlert={onCreateAlertFromAI} />; break;
+    case "alerts": pageContent = <AlertCenter alerts={alerts} setPage={setPage} setSelectedAlert={setSelectedAlert} resolveAlert={resolveAlert} />; break;
+    case "alertDetails": pageContent = <AlertDetails alert={selectedAlert} setPage={setPage} resolveAlert={resolveAlert} />; break;
+    case "irrigation": pageContent = <Irrigation irrigationEvents={irrigationEvents} addIrrigationEvent={addIrrigationEvent} />; break;
+    case "nutrients": pageContent = <NutrientMonitoring />; break;
+    case "disease": pageContent = <DiseaseMonitoring />; break;
+    case "pest": pageContent = <PestMonitoring />; break;
+    case "disaster": pageContent = <DisasterResilience />; break;
+    case "analytics": pageContent = <Analytics />; break;
+    case "system": pageContent = <SystemStatus />; break;
+    case "architecture": pageContent = <SystemArchitecturePage />; break;
+    case "settings": pageContent = <Settings />; break;
+    default: pageContent = <Dashboard alerts={alerts} setPage={setPage} setSelectedField={setSelectedField} setSelectedAlert={setSelectedAlert} />;
+  }
+
+  return (
+    <div className="cm-root">
+      <GlobalStyle />
+      <Sidebar page={page} setPage={setPage} mobileOpen={mobileOpen} closeMobile={() => setMobileOpen(false)} />
+      <div className="cm-shell">
+        <Topbar
+          page={page} onMenu={() => setMobileOpen(true)} onSearch={() => {}}
+          onBell={() => setNotifOpen((v) => !v)} notifCount={activeCount}
+          langOpen={langOpen} setLangOpen={setLangOpen} lang={lang} setLang={setLang}
+        />
+        {notifOpen && <NotificationPanel onClose={() => setNotifOpen(false)} />}
+        <main className="cm-main">
+          {page === "dashboard" && <DemoModeBanner onRun={() => setShowDemoRunner(true)} />}
+          {pageContent}
+        </main>
+        <div className="cm-fab-row">
+          <button className="cm-fab" onClick={() => setPresentationMode(true)}><Presentation size={16} /> PRESENTATION MODE</button>
+        </div>
+      </div>
+      {showDemoRunner && <DemoRunnerModal onClose={() => setShowDemoRunner(false)} />}
+      {presentationMode && <PresentationOverlay onClose={() => setPresentationMode(false)} />}
+    </div>
+  );
+}
+
+/* ============================================================
+   GLOBAL STYLES
+   ============================================================ */
+
+function GlobalStyle() {
+  return (
+    <style>{`
+      @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
+
+      .cm-root, .cm-root * { box-sizing: border-box; }
+      .cm-root {
+        --primary: #163A2E;
+        --primary-dark: #0E271F;
+        --secondary: #3A7D5C;
+        --accent: #E0A63A;
+        --accent2: #D9793A;
+        --critical: #B5433A;
+        --medium: #D9793A;
+        --low: #DDB13E;
+        --normal: #3E8E5A;
+        --bg: #F6F4EC;
+        --panel: #FFFFFF;
+        --border: #E4E0D2;
+        --grid: #EDEAE0;
+        --text: #1E241F;
+        --text-muted: #6B7368;
+        --font-display: 'Fraunces', serif;
+        --font-body: 'Inter', sans-serif;
+        --font-mono: 'JetBrains Mono', monospace;
+
+        font-family: var(--font-body);
+        color: var(--text);
+        background: var(--bg);
+        min-height: 100vh;
+        display: flex;
+        position: relative;
+      }
+
+      .cm-shell { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
+      .cm-main { padding: 20px 28px 90px; flex: 1; }
+      .cm-page { display: flex; flex-direction: column; gap: 22px; }
+
+      h1, h2 { font-family: var(--font-display); margin: 0; }
+
+      /* SIDEBAR */
+      .cm-sidebar {
+        width: 250px; background: var(--primary); color: #EFEDE2; flex-shrink: 0;
+        display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; z-index: 40;
+      }
+      .cm-sidebar-top { padding: 20px 18px 8px; }
+      .cm-sidebar-close { display: none; background: none; border: none; color: #EFEDE2; margin-bottom: 8px; }
+      .cm-brand { display: flex; align-items: center; gap: 10px; }
+      .cm-brand-mark { width: 40px; height: 40px; border-radius: 10px; background: var(--accent); color: var(--primary-dark); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .cm-brand-mark-lg { width: 60px; height: 60px; border-radius: 16px; margin: 0 auto 12px; }
+      .cm-brand-name { font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: 0.5px; }
+      .cm-brand-sub { font-size: 11px; color: #B9C4B4; margin-top: 2px; }
+
+      .cm-nav { display: flex; flex-direction: column; padding: 14px 10px; gap: 2px; overflow-y: auto; flex: 1; }
+      .cm-nav-item {
+        display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; border: none;
+        background: transparent; color: #D7DDCF; font-size: 13.5px; text-align: left; cursor: pointer; position: relative;
+        font-family: var(--font-body); transition: background 0.15s;
+      }
+      .cm-nav-item:hover { background: rgba(255,255,255,0.06); }
+      .cm-nav-item-active { background: rgba(224,166,58,0.16); color: #F4E9C9; font-weight: 600; }
+      .cm-nav-caret { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+      .cm-sidebar-status { padding: 14px 16px 18px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 11.5px; }
+      .cm-sidebar-status-title { color: #97A38F; letter-spacing: 0.06em; margin-bottom: 6px; }
+      .cm-sidebar-status-row { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 8px; }
+      .cm-sidebar-status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; color: #C6CDBE; }
+      .cm-sidebar-solar { display: flex; align-items: center; gap: 6px; color: #C6CDBE; }
+
+      .cm-scrim { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 39; display: none; }
+
+      /* TOPBAR */
+      .cm-topbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 28px; background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 30; gap: 12px; flex-wrap: wrap; }
+      .cm-topbar-left { display: flex; align-items: center; gap: 10px; }
+      .cm-topbar-left h1 { font-size: 20px; }
+      .cm-topbar-left p { margin: 2px 0 0; color: var(--text-muted); font-size: 12.5px; }
+      .cm-topbar-right { display: flex; align-items: center; gap: 8px; position: relative; }
+      .cm-search { display: flex; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--text-muted); }
+      .cm-search input { border: none; background: transparent; outline: none; font-size: 13px; width: 190px; color: var(--text); }
+      .cm-icon-btn { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text); }
+      .cm-only-mobile { display: none; }
+      .cm-bell { position: relative; }
+      .cm-bell-count { position: absolute; top: -4px; right: -4px; background: var(--critical); color: #fff; font-size: 10px; border-radius: 50%; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
+      .cm-profile { width: 36px; height: 36px; border-radius: 50%; background: var(--secondary); color: #fff; display: flex; align-items: center; justify-content: center; }
+      .cm-lang-wrap { position: relative; }
+      .cm-lang-dropdown { position: absolute; right: 0; top: 42px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.12); overflow: hidden; z-index: 50; min-width: 190px; }
+      .cm-lang-dropdown button { display: block; width: 100%; text-align: left; padding: 9px 14px; background: none; border: none; cursor: pointer; font-size: 13px; color: var(--text); }
+      .cm-lang-dropdown button:hover { background: var(--bg); }
+      .cm-lang-active { font-weight: 700; color: var(--primary); }
+      .cm-lang-soon { font-size: 10px; color: var(--text-muted); }
+
+      .cm-notif-panel { position: absolute; right: 24px; top: 66px; width: 320px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 20px 40px rgba(0,0,0,0.15); z-index: 45; padding: 12px; }
+      .cm-notif-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+      .cm-notif-head button { background: none; border: none; cursor: pointer; }
+      .cm-notif-row { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); align-items: flex-start; }
+      .cm-notif-text { font-size: 13px; }
+      .cm-notif-time { font-size: 11px; color: var(--text-muted); }
+      .cm-notif-markread { margin-top: 10px; }
+
+      /* LOGIN */
+      .cm-login { min-height: 100vh; width: 100%; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 20% 20%, #1F4D3A, #0E271F 65%); padding: 20px; }
+      .cm-login-card { background: var(--panel); border-radius: 18px; padding: 34px 30px; width: 100%; max-width: 380px; box-shadow: 0 30px 70px rgba(0,0,0,0.35); }
+      .cm-login-brand { text-align: center; margin-bottom: 22px; }
+      .cm-login-brand h1 { font-size: 22px; letter-spacing: 0.06em; margin: 4px 0 2px; color: var(--primary); }
+      .cm-login-brand p { margin: 0; color: var(--text-muted); font-size: 13px; }
+      .cm-tagline { margin-top: 10px; font-family: var(--font-display); font-style: italic; color: var(--accent2); font-size: 14px; }
+      .cm-login-form { display: flex; flex-direction: column; gap: 14px; margin-bottom: 12px; }
+      .cm-login-form label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--text-muted); font-weight: 600; }
+      .cm-login-form input { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 14px; }
+      .cm-login-footer { margin-top: 18px; text-align: center; font-size: 11.5px; color: var(--text-muted); display: flex; flex-direction: column; gap: 8px; align-items: center; }
+
+      /* BUTTONS */
+      .cm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; border: none; padding: 10px 16px; font-weight: 700; font-size: 12.5px; letter-spacing: 0.03em; cursor: pointer; font-family: var(--font-body); transition: transform 0.1s, opacity 0.15s; }
+      .cm-btn:hover { opacity: 0.92; }
+      .cm-btn:active { transform: scale(0.98); }
+      .cm-btn-primary { background: var(--primary); color: #fff; }
+      .cm-btn-secondary { background: var(--secondary); color: #fff; }
+      .cm-btn-ghost { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+      .cm-btn-sm { padding: 7px 12px; font-size: 11.5px; }
+      .cm-btn-block { width: 100%; margin-top: 8px; }
+
+      /* BADGES / PILLS */
+      .cm-badge { font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; padding: 3px 8px; border-radius: 5px; }
+      .cm-badge-critical { background: #F6E1DE; color: var(--critical); }
+      .cm-badge-medium { background: #F8E5D3; color: #A8571F; }
+      .cm-badge-low { background: #FBF0CE; color: #93700F; }
+      .cm-badge-normal { background: #DFF0E4; color: #256B41; }
+
+      .cm-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; background: var(--bg); border: 1px solid var(--border); border-radius: 20px; padding: 5px 12px; }
+      .cm-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--normal); display: inline-block; }
+      .cm-dot-ok { background: var(--normal); }
+      .cm-dot-warn { background: var(--critical); }
+      .cm-dot-critical { background: var(--critical); }
+      .cm-dot-medium { background: var(--medium); }
+      .cm-dot-low-ok { background: var(--low); }
+      .cm-dot-normal { background: var(--normal); }
+
+      .cm-demo-tag { font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; background: #FBF0CE; color: #7A5C0B; border: 1px solid #EAD8A0; padding: 3px 8px; border-radius: 6px; display: inline-block; }
+
+      /* TONE HELPERS */
+      .cm-tone-border-critical { border-left: 4px solid var(--critical); }
+      .cm-tone-border-medium { border-left: 4px solid var(--medium); }
+      .cm-tone-border-low-ok { border-left: 4px solid var(--low); }
+      .cm-tone-border-normal { border-left: 4px solid var(--normal); }
+      .cm-tone-bg-critical { background: #F6E1DE; color: var(--critical); }
+      .cm-tone-bg-medium { background: #F8E5D3; color: #A8571F; }
+      .cm-tone-bg-low-ok { background: #FBF0CE; color: #93700F; }
+      .cm-tone-bg-normal { background: #DFF0E4; color: #256B41; }
+      .cm-tone-normal .cm-progress-fill, .cm-progress-fill.cm-tone-normal { background: var(--normal); }
+      .cm-progress-fill.cm-tone-medium { background: var(--medium); }
+      .cm-progress-fill.cm-tone-critical { background: var(--critical); }
+      .cm-progress-fill.cm-tone-low { background: var(--low); }
+
+      /* SECTION HEADING */
+      .cm-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+      .cm-eyebrow { font-size: 12px; color: var(--secondary); font-weight: 700; }
+      .cm-section-heading h2 { font-size: 17px; margin-top: 2px; }
+      .cm-section-heading p { margin: 3px 0 0; color: var(--text-muted); font-size: 12.5px; }
+
+      /* METRIC CARDS */
+      .cm-metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+      .cm-metric-grid-4 { grid-template-columns: repeat(4, 1fr); }
+      .cm-metric-grid-3 { grid-template-columns: repeat(3, 1fr); }
+      .cm-metric { background: var(--panel); border-radius: 14px; padding: 16px; text-align: left; border: 1px solid var(--border); cursor: pointer; position: relative; font-family: var(--font-body); }
+      .cm-metric-top { display: flex; justify-content: space-between; align-items: center; }
+      .cm-metric-icon { width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; }
+      .cm-metric-trend { font-size: 11px; color: var(--text-muted); }
+      .cm-trend-up { color: var(--normal); font-weight: 700; }
+      .cm-metric-label { font-size: 11px; color: var(--text-muted); font-weight: 700; letter-spacing: 0.03em; margin-top: 10px; }
+      .cm-metric-value { font-family: var(--font-display); font-size: 26px; margin-top: 2px; }
+      .cm-metric-unit { font-size: 15px; margin-left: 2px; color: var(--text-muted); }
+      .cm-metric-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+      .cm-metric-arrow { position: absolute; top: 16px; right: 14px; color: var(--text-muted); }
+
+      /* ALERT CARDS */
+      .cm-alert-list { display: flex; flex-direction: column; gap: 12px; }
+      .cm-alert-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+      .cm-alert-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+      .cm-alert-title { font-weight: 800; font-size: 13px; letter-spacing: 0.02em; }
+      .cm-alert-id { margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+      .cm-alert-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px 14px; margin-bottom: 10px; }
+      .cm-alert-grid div { display: flex; flex-direction: column; font-size: 12.5px; }
+      .cm-alert-grid span { color: var(--text-muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+      .cm-alert-desc { font-size: 13px; color: var(--text-muted); margin: 6px 0; }
+      .cm-alert-action { font-size: 13px; background: var(--bg); border-radius: 8px; padding: 8px 10px; margin: 6px 0 10px; }
+      .cm-alert-foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+      .cm-alert-btns { display: flex; gap: 8px; }
+      .cm-status-chip { font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; padding: 4px 10px; border-radius: 20px; }
+      .cm-status-active { background: #F6E1DE; color: var(--critical); }
+      .cm-status-resolved { background: #DFF0E4; color: #256B41; }
+
+      /* FIELD CARDS */
+      .cm-fields-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+      .cm-field-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+      .cm-field-card-head { display: flex; justify-content: space-between; align-items: flex-start; }
+      .cm-field-name { font-family: var(--font-display); font-size: 16px; }
+      .cm-field-crop { font-size: 12px; color: var(--text-muted); }
+      .cm-field-health-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+      .cm-field-mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12px; color: var(--text); }
+      .cm-field-mini-grid div { display: flex; align-items: center; gap: 6px; }
+      .cm-icon-disease { color: var(--critical); }
+      .cm-field-updated { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 5px; justify-content: space-between; }
+
+      .cm-progress-track { background: var(--grid); height: 8px; border-radius: 20px; overflow: hidden; }
+      .cm-progress-fill { height: 100%; border-radius: 20px; }
+
+      /* CONDITIONS GRID */
+      .cm-conditions-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+      .cm-condition-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; gap: 8px; align-items: center; }
+      .cm-condition-label { font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+      .cm-condition-value { font-weight: 700; font-size: 14px; }
+
+      /* FARM MAP */
+      .cm-farmmap { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; background: linear-gradient(135deg, #E8EFDD, #DDE9CD); border-radius: 16px; padding: 20px; }
+      .cm-farmmap-plot { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; cursor: pointer; }
+      .cm-farmmap-name { font-weight: 700; font-size: 14px; }
+      .cm-farmmap-crop { font-size: 12px; color: var(--text-muted); }
+
+      /* WORKFLOW */
+      .cm-workflow { display: flex; align-items: stretch; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+      .cm-workflow-step { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; min-width: 160px; flex: 1; }
+      .cm-workflow-step-active { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(224,166,58,0.2); }
+      .cm-workflow-icon { width: 34px; height: 34px; border-radius: 9px; background: var(--bg); display: flex; align-items: center; justify-content: center; color: var(--primary); margin-bottom: 8px; }
+      .cm-workflow-title { font-weight: 800; font-size: 13px; letter-spacing: 0.04em; }
+      .cm-workflow-desc { font-size: 12px; color: var(--text-muted); margin: 4px 0; }
+      .cm-workflow-items { font-size: 11px; color: var(--secondary); font-weight: 600; }
+      .cm-workflow-arrow { align-self: center; color: var(--text-muted); flex-shrink: 0; }
+
+      /* ARCHITECTURE */
+      .cm-arch { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .cm-arch-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+      .cm-arch-node { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; text-align: center; font-size: 12.5px; font-weight: 600; }
+      .cm-arch-node-field { background: #DFF0E4; }
+      .cm-arch-node-pi { background: var(--primary); color: #fff; font-family: var(--font-mono); }
+      .cm-arch-node-alert { background: #F6E1DE; }
+      .cm-arch-node-farmer { background: var(--accent); }
+      .cm-arch-node-sub { font-size: 10px; font-weight: 400; margin-top: 2px; }
+      .cm-arch-arrow { color: var(--text-muted); }
+
+      /* MODAL */
+      .cm-modal-scrim { position: fixed; inset: 0; background: rgba(10,20,14,0.55); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+      .cm-modal { background: var(--panel); border-radius: 16px; width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto; }
+      .cm-modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+      .cm-modal-head button { background: none; border: none; cursor: pointer; }
+      .cm-modal-body { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+      .cm-modal-body label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+      .cm-modal-body input, .cm-modal-body select, .cm-modal-body textarea { padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border); font-size: 13.5px; font-family: var(--font-body); }
+
+      /* PANEL / TABLE / TWO-COL */
+      .cm-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+      .cm-panel-title { font-weight: 700; font-size: 13.5px; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+      .cm-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      .cm-ai-layout { align-items: start; }
+      .cm-chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+      .cm-muted { color: var(--text-muted); font-size: 13px; }
+      .cm-muted-note { color: var(--text-muted); font-size: 11.5px; margin-top: 8px; }
+      .cm-trust-note { font-size: 11.5px; color: var(--text-muted); display: flex; gap: 6px; align-items: flex-start; background: var(--bg); padding: 8px 10px; border-radius: 8px; }
+
+      .cm-table-wrap { overflow-x: auto; }
+      .cm-table { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: 12px; overflow: hidden; }
+      .cm-table th { text-align: left; font-size: 10.5px; text-transform: uppercase; color: var(--text-muted); background: var(--bg); padding: 10px 12px; letter-spacing: 0.03em; }
+      .cm-table td { padding: 10px 12px; font-size: 12.5px; border-top: 1px solid var(--border); }
+
+      .cm-summary-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+      .cm-summary-strip div { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+      .cm-summary-strip span { display: block; font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; }
+      .cm-summary-strip b { font-size: 14px; }
+
+      /* FIELD HEADER / DETAILS */
+      .cm-back { background: none; border: none; display: flex; align-items: center; gap: 4px; color: var(--secondary); font-weight: 700; cursor: pointer; font-size: 13px; padding: 0; }
+      .cm-field-header { display: flex; justify-content: space-between; align-items: center; background: var(--primary); color: #fff; padding: 18px 22px; border-radius: 14px; flex-wrap: wrap; gap: 12px; }
+      .cm-field-header-name { font-family: var(--font-display); font-size: 20px; letter-spacing: 0.03em; }
+      .cm-field-header-meta { font-size: 12px; color: #C6CDBE; margin-top: 2px; }
+      .cm-field-header-right { text-align: right; }
+      .cm-field-header-score { font-family: var(--font-display); font-size: 26px; }
+      .cm-field-header-flag { font-size: 11.5px; margin-top: 4px; color: var(--accent); }
+
+      /* GAUGES */
+      .cm-gauge-wrap { position: relative; width: 200px; margin: 6px auto 12px; }
+      .cm-gauge { width: 100%; }
+      .cm-gauge-track { fill: none; stroke: var(--grid); stroke-width: 10; }
+      .cm-gauge-fill { fill: none; stroke: var(--accent2); stroke-width: 10; stroke-linecap: round; }
+      .cm-gauge-value { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); font-family: var(--font-display); font-size: 24px; }
+      .cm-status-warn { color: #A8571F; font-weight: 700; display: flex; align-items: center; gap: 6px; font-size: 13px; }
+
+      .cm-health-row { display: grid; grid-template-columns: 70px 1fr 44px; align-items: center; gap: 12px; padding: 6px 0; font-size: 13px; }
+
+      /* NUTRIENT GRID */
+      .cm-nutrient-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+      .cm-nutrient-card { text-align: center; }
+      .cm-nutrient-value { font-family: var(--font-display); font-size: 28px; margin: 4px 0; }
+
+      /* AI PAGE */
+      .cm-dropzone { border: 2px dashed var(--border); border-radius: 12px; padding: 30px 16px; text-align: center; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      .cm-ai-btn-row { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
+      .cm-ai-camera-note { font-size: 11px; margin-top: 6px; }
+      .cm-ai-preview img { width: 100%; border-radius: 10px; max-height: 220px; object-fit: cover; }
+      .cm-ai-received { display: flex; align-items: center; gap: 6px; color: var(--normal); font-weight: 700; font-size: 12.5px; margin: 8px 0; }
+      .cm-ai-steps { display: flex; flex-direction: column; gap: 10px; }
+      .cm-ai-step { display: flex; gap: 10px; align-items: center; opacity: 0.45; }
+      .cm-ai-step-active { opacity: 1; }
+      .cm-ai-step-done { opacity: 1; }
+      .cm-ai-step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--bg); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+      .cm-ai-step-done .cm-ai-step-num { background: var(--normal); color: #fff; }
+      .cm-ai-step-active .cm-ai-step-num { background: var(--accent); color: #fff; }
+      .cm-ai-step-title { font-size: 12.5px; font-weight: 600; }
+      .cm-ai-step-status { font-size: 11px; color: var(--text-muted); }
+      .cm-ai-result { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+      .cm-ai-conf-circle { position: relative; width: 130px; height: 130px; margin: 8px auto; }
+      .cm-ai-conf-circle svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+      .cm-conf-track { fill: none; stroke: var(--grid); stroke-width: 10; }
+      .cm-conf-fill { fill: none; stroke: var(--critical); stroke-width: 10; stroke-linecap: round; }
+      .cm-ai-conf-num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 22px; }
+      .cm-ai-conf-num span { font-family: var(--font-body); font-size: 10px; color: var(--text-muted); }
+      .cm-ai-conf-legend { display: flex; justify-content: center; gap: 16px; font-size: 12px; }
+      .cm-ai-conf-legend div { display: flex; align-items: center; gap: 5px; }
+      .cm-ai-result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .cm-ai-result-grid div { display: flex; flex-direction: column; font-size: 12.5px; }
+      .cm-ai-result-grid span { font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; }
+      .cm-ai-symptoms ul { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; }
+      .cm-ai-modelinfo { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; background: var(--bg); border-radius: 8px; padding: 10px; font-size: 11.5px; }
+      .cm-ai-modelinfo span { color: var(--text-muted); display: block; }
+
+      /* TABS / FILTERS */
+      .cm-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+      .cm-tab { background: var(--panel); border: 1px solid var(--border); border-radius: 20px; padding: 7px 16px; font-size: 12px; font-weight: 700; cursor: pointer; }
+      .cm-tab-active { background: var(--primary); color: #fff; border-color: var(--primary); }
+      .cm-filter-row { display: flex; gap: 10px; flex-wrap: wrap; }
+      .cm-filter-row select { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 12.5px; background: var(--panel); }
+
+      /* SYSTEM STATUS */
+      .cm-pi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; margin-top: 8px; }
+      .cm-pi-grid div { background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: 11.5px; }
+      .cm-pi-grid span { display: block; color: var(--text-muted); }
+      .cm-status-list { display: flex; flex-direction: column; gap: 8px; }
+      .cm-status-row { display: flex; justify-content: space-between; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; font-size: 13px; }
+
+      /* TIMELINE */
+      .cm-timeline { display: flex; flex-direction: column; }
+      .cm-timeline-row { display: grid; grid-template-columns: 56px 16px 1fr; gap: 10px; }
+      .cm-timeline-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); padding-top: 3px; }
+      .cm-timeline-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--secondary); margin-top: 6px; position: relative; }
+      .cm-timeline-row:not(:last-child) .cm-timeline-dot::after { content: ''; position: absolute; top: 10px; left: 3px; width: 2px; height: 34px; background: var(--border); }
+      .cm-timeline-content { padding-bottom: 16px; font-size: 13px; }
+      .cm-timeline-content p { margin: 2px 0 0; color: var(--text-muted); font-size: 12px; }
+      .cm-timeline-field { color: var(--secondary); font-weight: 600; font-size: 11.5px; margin-left: 4px; }
+
+      .cm-feedback-box { background: var(--bg); border-radius: 10px; padding: 12px; margin-top: 10px; }
+
+      /* SETTINGS */
+      .cm-settings-list { display: flex; flex-direction: column; gap: 8px; }
+      .cm-settings-item { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+      .cm-settings-item-head { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: none; border: none; font-weight: 600; font-size: 13.5px; cursor: pointer; }
+      .cm-rotate { transform: rotate(180deg); }
+      .cm-settings-item-body { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+      .cm-settings-item-body label { font-size: 12px; color: var(--text-muted); display: flex; flex-direction: column; gap: 5px; }
+      .cm-settings-item-body select, .cm-settings-item-body input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); }
+      .cm-threshold-row { display: flex; gap: 10px; }
+      .cm-threshold-row label { flex: 1; }
+
+      /* DEMO / PRESENTATION */
+      .cm-demo-banner { display: flex; justify-content: space-between; align-items: center; background: linear-gradient(90deg, #1F4D3A, #2E6B4C); color: #fff; border-radius: 14px; padding: 16px 20px; flex-wrap: wrap; gap: 12px; }
+      .cm-demo-banner p { margin: 2px 0 0; font-size: 12px; color: #D7E4D0; }
+      .cm-demo-steps { display: flex; flex-direction: column; gap: 8px; }
+      .cm-demo-step { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-muted); opacity: 0.5; }
+      .cm-demo-step-done { opacity: 1; color: var(--text); }
+      .cm-demo-step-done svg { color: var(--normal); }
+
+      .cm-fab-row { position: fixed; bottom: 20px; right: 24px; z-index: 20; }
+      .cm-fab { background: var(--accent2); color: #fff; border: none; border-radius: 30px; padding: 12px 18px; font-weight: 700; font-size: 12px; display: flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: 0 10px 24px rgba(217,121,58,0.4); }
+
+      .cm-present-overlay { position: fixed; inset: 0; background: var(--primary-dark); color: #fff; z-index: 200; overflow-y: auto; padding: 30px 20px; }
+      .cm-present-exit { position: absolute; top: 18px; right: 18px; background: rgba(255,255,255,0.1); border: none; color: #fff; padding: 8px 14px; border-radius: 20px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
+      .cm-present-inner { max-width: 760px; margin: 40px auto; text-align: center; }
+      .cm-present-inner h1 { font-size: 30px; letter-spacing: 0.05em; margin-top: 10px; }
+      .cm-present-tag { font-family: var(--font-display); font-style: italic; color: var(--accent); font-size: 16px; margin: 6px 0 26px; }
+      .cm-present-flow { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-items: center; font-size: 12px; font-weight: 700; letter-spacing: 0.03em; margin-bottom: 30px; }
+      .cm-present-flow span { background: rgba(255,255,255,0.08); padding: 8px 12px; border-radius: 8px; }
+      .cm-present-arch { background: rgba(255,255,255,0.04); border-radius: 16px; padding: 20px; }
+      .cm-present-arch .cm-arch-node { background: rgba(255,255,255,0.08); color: #fff; border-color: rgba(255,255,255,0.15); }
+      .cm-present-arch .cm-arch-node-pi { background: var(--accent); color: var(--primary-dark); }
+      .cm-present-foot { margin-top: 24px; font-size: 12px; color: #B9C4B4; font-family: var(--font-mono); }
+
+      /* RESPONSIVE */
+      @media (max-width: 980px) {
+        .cm-two-col { grid-template-columns: 1fr; }
+        .cm-metric-grid-4, .cm-metric-grid-3 { grid-template-columns: repeat(2, 1fr); }
+      }
+      @media (max-width: 760px) {
+        .cm-sidebar { position: fixed; left: -270px; top: 0; transition: left 0.25s ease; width: 250px; }
+        .cm-sidebar-open { left: 0; }
+        .cm-sidebar-close { display: block; }
+        .cm-scrim { display: block; }
+        .cm-only-mobile { display: flex; }
+        .cm-search { display: none; }
+        .cm-main { padding: 16px 14px 90px; }
+        .cm-topbar { padding: 12px 14px; }
+        .cm-field-header { flex-direction: column; align-items: flex-start; }
+        .cm-field-header-right { text-align: left; }
+        .cm-table thead { display: none; }
+        .cm-table, .cm-table tbody, .cm-table tr, .cm-table td { display: block; width: 100%; }
+        .cm-table tr { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px; padding: 6px 10px; }
+        .cm-table td { border: none; padding: 6px 0; display: flex; justify-content: space-between; font-size: 12px; }
+        .cm-table td::before { content: attr(data-label); color: var(--text-muted); font-weight: 600; }
+        .cm-notif-panel { right: 10px; left: 10px; width: auto; }
+      }
+    `}</style>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+
+</script>
+</body>
+</html>
